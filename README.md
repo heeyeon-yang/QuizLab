@@ -35,7 +35,7 @@ Generated quizzes land in a separate S3 bucket from the uploads — different li
 
 ## Infrastructure
 
-Each part of the stack is its own Terraform directory with its own state — networking, then compute, then S3/Lambda for the AI pipeline, then messaging/database/cache, then CloudFront, then observability. Design docs and console screenshots for each layer are in docs/.
+Each part of the stack is its own Terraform directory with its own state — networking, then compute, then S3/Lambda for the AI pipeline, then messaging/database/cache, then CloudFront, then observability. Design docs and console screenshots for each layer are in docs/, organized the same way.
 
 ## Why some things are built the way they are
 
@@ -51,33 +51,7 @@ CloudWatch logs are kept for 14 days instead of forever, and there's no budget a
 
 Credentials — the DB password is generated with Terraform's random provider and stored in Secrets Manager, never hardcoded or committed.
 
-## Monitoring
-
-13 CloudWatch alarms total — 11 custom alarms covering ALB errors/unhealthy hosts, ASG CPU, RDS CPU/storage, ElastiCache CPU, Lambda errors/throttles, and DLQ depth, plus 2 target-tracking alarms the ASG scaling policy generates automatically. All route to one SNS topic with an email subscription.
-
-## Screenshots
-
-docs/screenshots has console screenshots organized by layer if you want to see it running without spinning it up yourself.
 
 ## Stack
 
 Terraform, AWS VPC/EC2/ASG/ALB, S3, Lambda, Amazon Bedrock, RDS (MySQL), ElastiCache (Redis), SQS, CloudFront, CloudWatch/SNS.
-
-## Running this locally
-
-You'll need Bedrock access to the Haiku 4.5 au inference profile enabled on your account, plus Terraform installed.
-
-```
-cd infrastructure/vpc && terraform init && terraform apply
-cd ../vpc-endpoints && terraform init && terraform apply
-cd ../ec2 && terraform init && terraform apply
-cd ../s3 && terraform init && terraform apply
-cd ../messaging && terraform init && terraform apply
-cd ../worker && terraform init && terraform apply
-cd ../database && terraform init && terraform apply
-cd ../cache && terraform init && terraform apply
-cd ../cloudfront && terraform init && terraform apply
-cd ../observability && terraform init && terraform apply
-```
-
-messaging and database/cache don't depend on each other, but worker depends on messaging existing first.
