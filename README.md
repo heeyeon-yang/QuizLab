@@ -1,86 +1,83 @@
 # QuizLab
 
-QuizLab is an AI-powered quiz generation platform. Students upload lecture PDFs and get practice questions generated automatically through Amazon Bedrock. This is a portfolio project — I built the entire AWS infrastructure from scratch, layer by layer, while studying for the AWS Solutions Architect Associate exam.
+QuizLab is an AI quiz generator — upload a PDF of your lecture notes and get back auto-generated practice questions. It's built on AWS (ap-southeast-2) with everything provisioned through Terraform.
 
 ## Why I built this
 
-Back in school I worked on a generative AI learning platform that won an award — that project was mostly UX and prompt design. QuizLab is me rebuilding that idea on real cloud infrastructure, with a focus on being able to explain every design choice in an interview, not just make something that works. Each layer has a short design doc with alternatives I considered and the tradeoffs I made.
+Back in school I worked on a generative AI learning platform that won an award. That project was mostly about the UX side — designing how students could actually use generative AI to study. QuizLab is the same idea rebuilt on real cloud infrastructure this time.
 
 ## Architecture
 
 ```
-[User] -> [ALB] -> [EC2 ASG]
+[User] -> [CloudFront] -> [ALB] -> [EC2 ASG]
 
 [S3 uploads] --(presigned URL)--
      |
      v (S3 event)
-[Lambda] -> [SQS: quiz-jobs] -> [Lambda worker] -> [Bedrock: Claude Haiku 4.5, au.* profile]
-                                      |
-                            [RDS MySQL]   [ElastiCache Redis]
-                                      |
-                                [S3 quizzes]
+[Lambda: generator] -> [SQS: quiz-jobs] -> [Lambda: worker] -> [Bedrock: Claude Haiku 4.5, au.* profile]
+                                                  |
+                                        [RDS MySQL]   [ElastiCache Redis]
+                                                  |
+                                            [S3 quizzes]
 ```
 
-Region is ap-southeast-2 (Sydney). Data residency was treated as a real constraint throughout, not an afterthought — it shaped the Bedrock model choice and the networking decisions below.
+Region is ap-southeast-2 (Sydney).
 
-Everything is built with Terraform, one layer at a time: networking, then compute, then the AI pipeline, then data/messaging, then CDN/security, then observability.
+Everything is built with Terraform, one layer at a time: networking, then compute, then the AI pipeline, then data/messaging, then CDN, then observability.
 
-No NAT Gateway anywhere in this project. Instead of giving Lambda a route to the whole internet, I used VPC endpoints so it can only reach the specific AWS services it actually needs. Cheaper, and a better story for least-privilege design.
+## How it works
 
-## What's built so far
+The web app runs on EC2 behind an ALB, fronted by CloudFront, and handles the file upload to S3. The S3 upload triggers a Lambda function, which drops a job onto an SQS queue instead of calling Bedrock directly — this keeps the upload request fast and gives retry/backoff for free if generation fails. A second Lambda picks jobs off the queue, pulls text out of the PDF with pypdf, and calls Bedrock to generate the quiz. Failed jobs go to a DLQ after 3 tries instead of getting lost silently.
 
-- Networking — VPC, subnets, layered security groups, internet gateway
-- Compute — Auto Scaling Group, ALB, IAM role
-- AI Pipeline — S3, Lambda, Bedrock | [design doc](docs/architecture-decisions.md#ai-pipeline--s3-lambda-bedrock) 
-- RDS / ElastiCache / SQS | [design doc](docs/architecture-decisions.md#rds-elasticache-sqs) 
+Bedrock model is Claude Haiku 4.5, called through the au geographic cross-region inference profile (model ID: au.anthropic.claude-haiku-4-5-20251001-v1:0). There's no way to run Claude on Bedrock in Sydney as pure single-region on-demand right now, so this keeps inference traffic within Australia (Sydney/Melbourne) instead of routing overseas.
 
-Still to come: CloudFront/WAF, CloudWatch and IAM hardening.
+Generated quizzes land in a separate S3 bucket from the uploads — different lifecycle rules and access patterns, so splitting them keeps IAM scope narrower than one shared bucket would. RDS (MySQL) and ElastiCache (Redis) sit at the app layer, though see the note on Redis below.
 
-## A few design decisions worth mentioning
+## Infrastructure
 
-Bedrock model — only Claude Haiku 4.5 through the au.* cross-region inference profile is available on-demand without routing inference traffic outside Australia. Newer or flashier models weren't an option once data residency was a hard requirement.
+Each part of the stack is its own Terraform directory with its own state — networking, then compute, then S3/Lambda for the AI pipeline, then messaging/database/cache, then CloudFront, then observability. Design docs and console screenshots for each layer are in docs/.
 
-S3 bucket split — uploads and generated quizzes live in separate buckets on purpose. Different lifecycle rules, different access patterns, different IAM scope. Small thing, but it's a decision I can defend.
+## Why some things are built the way they are
 
-VPC endpoints instead of NAT — covered above, but it's probably the single decision I'd talk about most in an interview.
+No NAT Gateway. This is the decision most of the rest of the architecture follows from — private subnets can't reach the internet, so both Lambda functions run outside the VPC rather than next to RDS/ElastiCache, and hit Bedrock, SQS, and Secrets Manager over their public endpoints instead. I looked at adding VPC interface endpoints for those and started wiring a security group for it, but backed out — nothing in the current design actually needs it, since Lambda can't sit in a private subnet without a NAT path anyway, so the endpoints would've gone unused.
 
-RDS/ElastiCache sizing — single-AZ, small instances, on purpose. I know exactly what I'd change for a production workload and why I didn't build that here.
+ElastiCache is up and configured but nothing currently talks to it — it was meant to cache generated quizzes but that isn't wired in yet. Its security group has zero inbound rules right now for that reason, not by mistake.
+
+CloudFront is on the cheapest price class, RDS is single-AZ with minimal backups, and ElastiCache is a single node — all fine for a project like this, not something I'd ship to real users as-is.
+
+WAF isn't attached most of the time. It costs a flat ~$9/month with no free tier, so the plan is to enable it briefly near the end of this project to capture screenshots for the docs, then tear it down.
+
+CloudWatch logs are kept for 14 days instead of forever, and there's no budget alert configured yet.
 
 Credentials — the DB password is generated with Terraform's random provider and stored in Secrets Manager, never hardcoded or committed.
 
+## Monitoring
+
+13 CloudWatch alarms total — 11 custom alarms covering ALB errors/unhealthy hosts, ASG CPU, RDS CPU/storage, ElastiCache CPU, Lambda errors/throttles, and DLQ depth, plus 2 target-tracking alarms the ASG scaling policy generates automatically. All route to one SNS topic with an email subscription.
+
+## Screenshots
+
+docs/screenshots has console screenshots organized by layer if you want to see it running without spinning it up yourself.
+
 ## Stack
 
-Terraform, AWS VPC/EC2/ASG/ALB, S3, Lambda, Amazon Bedrock, RDS (MySQL), ElastiCache (Redis), SQS. CloudFront and WAF are next.
-
-## Repo layout
-
-```
-infrastructure/
-  vpc/                networking
-  ec2/                compute
-  s3/                 AI pipeline storage
-  lambda/             Bedrock integration
-  vpc-endpoints/      NAT replacement
-  database/           RDS
-  cache/              ElastiCache
-  messaging/          SQS
-docs/
-  03-s3-lambda-bedrock-design.md
-  04-rds-elasticache-sqs-design.md
-```
+Terraform, AWS VPC/EC2/ASG/ALB, S3, Lambda, Amazon Bedrock, RDS (MySQL), ElastiCache (Redis), SQS, CloudFront, CloudWatch/SNS.
 
 ## Running this locally
 
-Layers apply in sequence, each with its own state.
+You'll need Bedrock access to the Haiku 4.5 au inference profile enabled on your account, plus Terraform installed.
 
 ```
-cd infrastructure/vpc-endpoints
-terraform init && terraform apply
-
-# take the lambda_security_group_id output and put it into
-# terraform.tfvars in database/ and cache/
-
+cd infrastructure/vpc && terraform init && terraform apply
+cd ../vpc-endpoints && terraform init && terraform apply
+cd ../ec2 && terraform init && terraform apply
+cd ../s3 && terraform init && terraform apply
+cd ../messaging && terraform init && terraform apply
+cd ../worker && terraform init && terraform apply
 cd ../database && terraform init && terraform apply
 cd ../cache && terraform init && terraform apply
-cd ../messaging && terraform init && terraform apply
+cd ../cloudfront && terraform init && terraform apply
+cd ../observability && terraform init && terraform apply
 ```
+
+messaging and database/cache don't depend on each other, but worker depends on messaging existing first.
