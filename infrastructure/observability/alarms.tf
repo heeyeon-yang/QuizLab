@@ -151,3 +151,18 @@ resource "aws_cloudwatch_metric_alarm" "lambda_worker_throttles" {
     FunctionName = "quizlab-quiz-worker"
   }
 }
+
+resource "aws_cloudwatch_metric_alarm" "elasticache_cpu_high" {
+  alarm_name          = "quizlab-elasticache-cpu-high"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods   = 2
+  metric_name         = "EngineCPUUtilization"
+  namespace           = "AWS/ElastiCache"
+  period              = 300
+  statistic           = "Average"
+  threshold           = 80
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  dimensions = {
+    CacheClusterId = "quizlab-cache"
+  }
+}
