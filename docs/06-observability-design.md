@@ -12,11 +12,9 @@ Resources (ALB / ASG / RDS / ElastiCache / Lambda / SQS)
   -> CloudWatch dashboard (manual inspection)
 ```
 
-## What made the cut, and what didn't
+## What the alarms cover
 
-Alarms cover the layers where a failure directly breaks a user-facing path: ALB 5xx rate and unhealthy host count, ASG CPU as a scaling signal, RDS CPU and free storage (the stateful layer with the highest blast radius), Lambda errors and throttles tracked separately for the trigger and worker functions (see 03-ai-pipeline-design.md for why they're split), and SQS DLQ message count as the final signal that a job got dropped.
-
-ElastiCache CPU was considered and left out. A cache outage degrades performance but the app still functions; a Lambda error or a DLQ message means a quiz was never generated at all. Given a fixed alarm budget, degradation-tolerant metrics lost out to failure-indicating ones.
+Alarms cover the layers where a failure directly breaks a user-facing path: ALB 5xx rate and unhealthy host count, ASG CPU as a scaling signal, RDS CPU and free storage (the stateful layer with the highest blast radius), ElastiCache CPU, Lambda errors and throttles tracked separately for the trigger and worker functions (see 03-ai-pipeline-design.md for why they're split), and SQS DLQ message count as the final signal that a job got dropped.
 
 ## IAM re-scoping
 
@@ -32,6 +30,5 @@ Ran a full PDF upload through the pipeline to confirm the decoupled path behaves
 
 ## Future improvements
 
-- Revisit the ElastiCache CPU alarm once there's real traffic data to justify it
 - Add Bedrock invocation latency/error rate to the dashboard (currently inferred indirectly from Lambda duration/errors)
 - Automate the end-to-end check instead of running it manually
