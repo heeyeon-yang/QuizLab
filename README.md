@@ -1,25 +1,17 @@
 # QuizLab
 
-QuizLab is an AI quiz generator — upload a PDF of your lecture notes and get back auto-generated practice questions. It's built on AWS (ap-southeast-2) with everything provisioned through Terraform.
+QuizLab is an AI quiz generator - upload a PDF of your lecture notes and get back auto-generated practice questions. It's built on AWS (ap-southeast-2) with everything provisioned through Terraform.
 
 ## Why I built this
 
-Back in school I worked on a generative AI learning platform that won an award. That project was mostly about the UX side — designing how students could actually use generative AI to study. QuizLab is the same idea rebuilt on real cloud infrastructure this time.
+In university, I worked on a generative AI learning platform that won a startup award. At the time, my role was focused on UX research and product design. To build on that experience, I wanted to build the platform myself on real cloud infrastructure. QuizLab is my first cloud project, built to learn hands-on AWS deployment and infrastructure automation using IaC.
 
 ## Architecture
+<p align="center">
+  <img src="docs/quizlab_diagram.png" alt="QuizLab Architecture" width="80%">
+</p>
 
-```
-[User] -> [CloudFront] -> [ALB] -> [EC2 ASG]
 
-[S3 uploads] --(presigned URL)--
-     |
-     v (S3 event)
-[Lambda: generator] -> [SQS: quiz-jobs] -> [Lambda: worker] -> [Bedrock: Claude Haiku 4.5, au.* profile]
-                                                  |
-                                        [RDS MySQL]   [ElastiCache Redis]
-                                                  |
-                                            [S3 quizzes]
-```
 
 Region is ap-southeast-2 (Sydney).
 
