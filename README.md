@@ -31,7 +31,7 @@ Each part of the stack is its own Terraform directory with its own state — net
 
 ## Why some things are built the way they are
 
-No NAT Gateway. This is the decision most of the rest of the architecture follows from — private subnets can't reach the internet, so both Lambda functions run outside the VPC rather than next to RDS/ElastiCache, and hit Bedrock, SQS, and Secrets Manager over their public endpoints instead. I looked at adding VPC interface endpoints for those and started wiring a security group for it, but backed out — nothing in the current design actually needs it, since Lambda can't sit in a private subnet without a NAT path anyway, so the endpoints would've gone unused.
+No NAT Gateway. This is the decision most of the rest of the architecture follows from — private subnets can't reach the internet, so both Lambda functions run outside the VPC rather than next to RDS/ElastiCache, and hit Bedrock, SQS, and Secrets Manager over their public endpoints instead. I looked at adding VPC interface endpoints for those and started wiring a security group for it, but backed out — nothing in the current design actually needs it, since Lambda can't sit in a private subnet without a NAT path anyway, so the endpoints would've gone unused. EC2, on the other hand, does still need to reach S3 for the upload path, so it goes through an S3 gateway endpoint attached to the private route table instead of a NAT Gateway — same effect, no hourly cost.
 
 ElastiCache is up and configured but nothing currently talks to it — it was meant to cache generated quizzes but that isn't wired in yet. Its security group has zero inbound rules right now for that reason, not by mistake.
 
