@@ -1,5 +1,5 @@
 pytest==9.1.1
 moto[s3,sqs]==5.2.6
-boto3==1.35.49
+boto3==1.44.18
 pypdf==6.17.0
 ruff==0.16.9
