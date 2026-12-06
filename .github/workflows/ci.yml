@@ -51,7 +51,12 @@ jobs:
             echo "::endgroup::"
           done
       - uses: terraform-linters/setup-tflint@v4
-      - run: tflint --init && tflint --recursive --config "$GITHUB_WORKSPACE/.tflint.hcl"
+      - name: tflint
+        env:
+          # tflint --init downloads the AWS ruleset from GitHub releases;
+          # unauthenticated calls hit the shared runner IP's rate limit.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: tflint --init && tflint --recursive --config "$GITHUB_WORKSPACE/.tflint.hcl"
 
   security:
     name: IaC security scan (checkov)
