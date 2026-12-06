@@ -36,6 +36,21 @@ flowchart LR
 3. The worker Lambda extracts the text with pypdf and calls Bedrock (Claude Haiku 4.5 through the `au.` cross-region inference profile, so inference stays in Sydney/Melbourne). The model is forced to answer through a tool with a JSON schema, and the result is validated before it is saved.
 4. The quiz lands in a separate, versioned bucket.
 
+## Results
+
+Measured on the deployed v1 stack (end-to-end test, one lecture PDF):
+
+| Metric | Value |
+|---|---|
+| Trigger Lambda (S3 event -> job on SQS) | 267 ms |
+| Worker Lambda (PDF -> Bedrock -> quiz in S3) | 9.7 s |
+| Output | 5 questions |
+| Main queue / DLQ after the run | 0 / 0 |
+
+Console evidence (VPC, security groups, ALB health, Lambda config, CloudWatch logs, alarms, dashboard, cost) is in [docs/v1/screenshots](docs/v1/screenshots).
+
+**v2 status:** the v2 changes below are validated in CI (`terraform validate`, tflint, checkov with 0 failed checks, 25 unit tests) but have not been redeployed yet. The numbers above are from v1.
+
 ## What makes it production-like
 
 | Area | What is in place |
@@ -44,7 +59,7 @@ flowchart LR
 | **CI/CD** | PRs run ruff + pytest, `terraform fmt/validate`, tflint, and a checkov scan, then post a `terraform plan` on the PR. Merges to `main` plan again and apply that exact plan only after a manual approval on the `production` environment. AWS access is GitHub OIDC with short-lived credentials, no stored keys |
 | **Reliability** | SQS decoupling with DLQ + redrive policy, partial batch responses, idempotent worker (redelivery does not pay for a second model call), permanent vs. retryable failure handling, ASG across 2 AZs with ELB health checks and rolling instance refresh |
 | **Security** | ALB reachable only through CloudFront (prefix list + secret header), IMDSv2 only, encrypted EBS/RDS/S3/SQS, TLS-only bucket policies, RDS-managed rotating secret, default SG stripped, per-function IAM scoped to its own queue, bucket prefix, log group and model ARN, CORS limited to the app origin, optional WAF with managed rules and rate limiting |
-| **Observability** | 11 CloudWatch alarms with OK notifications, a dashboard driven by module outputs, custom business metrics via Embedded Metric Format (quizzes generated, validation failures, tokens, latency), structured JSON logs, X-Ray tracing, VPC flow logs for rejected traffic |
+| **Observability** | 10 CloudWatch alarms (the free-tier limit), chosen by "are users affected or is work being lost?", with OK notifications, a dashboard driven by module outputs, custom business metrics via Embedded Metric Format (quizzes generated, validation failures, tokens, latency), structured JSON logs, X-Ray tracing, VPC flow logs for rejected traffic |
 | **Operations** | [Alarm reference](docs/runbooks/alarms.md), [DLQ runbook](docs/runbooks/dlq-redrive.md), [architecture decision records](docs/adr/) |
 | **Cost** | Monthly AWS Budget with actual and forecast alerts, no NAT Gateway, Graviton (t4g / arm64 Lambda), every paid extra (Redis, WAF, interface endpoints, Multi-AZ) behind a variable that defaults to off |
 
@@ -97,6 +112,22 @@ Approximate, always-on dev environment in ap-southeast-2 with the defaults. Chec
 | **Total** | **about 60**, covered by the default USD 70 budget alert |
 
 `terraform destroy` removes everything in dev, including non-empty buckets.
+
+## Troubleshooting log
+
+Problems hit while building and operating it, and what changed because of them.
+
+| Problem | Cause | Fix |
+|---|---|---|
+| Quiz requests disappeared with no trace | One Lambda parsed the PDF, called Bedrock and saved the result; a timeout lost the request | Split into a trigger Lambda (enqueue only, 512 MB/60 s -> 128 MB/10 s) and a worker behind SQS with a DLQ after 3 attempts |
+| `InvalidGroup.Duplicate` on apply | The RDS security group had already been created from the compute layer | Imported it into state instead of renaming; `ignore_changes` on the immutable description |
+| Instances in the wrong tier | Public/private subnet IDs were swapped in a variable | Fixed the mapping; v2 removes hand-copied IDs entirely (VPC is in code) |
+| EC2 role had `AmazonS3FullAccess` | Leftover from early testing | Removed; S3 and Bedrock access moved to the worker Lambda's scoped role |
+| Bedrock calls started failing | Claude 3 Haiku was deprecated | Moved to Claude Haiku 4.5 via the `au.` inference profile (keeps inference in Australia) |
+| PDFs with spaces or Korean in the name never produced a quiz (v2 review) | S3 event keys are URL-encoded and were used raw | `unquote_plus` on the key, covered by a unit test |
+| Only one of several uploads processed (v2 review) | Trigger read `Records[0]` only | Loop over every record |
+| Occasional unparseable quiz JSON (v2 review) | Free-text "return JSON only" prompt | Forced tool-schema output + validation, one retry, then a failed result |
+| Dashboard/alarms silently pointed at nothing after a rebuild (v2 review) | ALB/target group ARN suffixes hard-coded | Dimensions now come from module outputs |
 
 ## Known gaps
 

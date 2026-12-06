@@ -7,6 +7,9 @@ data "aws_region" "current" {}
 locals {
   region = data.aws_region.current.region
 
+  # 10 alarms = the CloudWatch free tier. Picked by "does this mean users
+  # are affected or work is being lost?". ASG CPU is left to target
+  # tracking (it scales on it) and shows on the dashboard instead.
   alarms = {
     alb-5xx = {
       description = "Targets returned 5xx responses"
@@ -40,17 +43,6 @@ locals {
       op          = "GreaterThanThreshold"
       threshold   = 0
       dimensions  = { LoadBalancer = var.alb_arn_suffix, TargetGroup = var.target_group_arn_suffix }
-    }
-    asg-cpu-high = {
-      description = "ASG average CPU above 80% (scaling may not be keeping up)"
-      namespace   = "AWS/EC2"
-      metric      = "CPUUtilization"
-      stat        = "Average"
-      period      = 300
-      eval        = 3
-      op          = "GreaterThanThreshold"
-      threshold   = 80
-      dimensions  = { AutoScalingGroupName = var.asg_name }
     }
     rds-cpu-high = {
       description = "RDS CPU above 80%"
