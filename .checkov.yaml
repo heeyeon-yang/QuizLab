@@ -1,0 +1,45 @@
+# Accepted findings. Each skip is a deliberate cost/scope trade-off for a
+# single-developer sandbox, documented in docs/adr/ and README "Known gaps".
+framework:
+  - terraform
+  - github_actions
+skip-check:
+  # --- No custom domain yet: CloudFront default cert, plain HTTP to ALB origin
+  - CKV2_AWS_42   # CloudFront custom SSL certificate
+  - CKV_AWS_174   # CloudFront TLS1.2 min (not settable with the default cert)
+  - CKV_AWS_2     # ALB listener HTTPS
+  - CKV_AWS_103   # ALB TLS1.2
+  - CKV2_AWS_20   # ALB HTTP->HTTPS redirect
+  - CKV_AWS_378   # target group HTTP
+  - CKV_AWS_260   # port 80 ingress (source is CloudFront prefix list / ALB SG, not 0.0.0.0/0)
+  # --- Cost: KMS CMKs, replication, extra logging buckets
+  - CKV_AWS_145   # S3 SSE-KMS (SSE-S3 used)
+  - CKV_AWS_158   # CloudWatch Logs KMS
+  - CKV_AWS_191   # ElastiCache CMK
+  - CKV_AWS_26    # SNS encryption (CloudWatch alarms need a CMK policy)
+  - CKV_AWS_173   # Lambda env var CMK (no secrets in env vars)
+  - CKV_AWS_144   # S3 cross-region replication
+  - CKV_AWS_18    # S3 access logging
+  - CKV_AWS_86    # CloudFront access logging
+  - CKV2_AWS_31   # WAF logging
+  - CKV_AWS_338   # log retention >= 1 year (14 days chosen)
+  - CKV_AWS_118   # RDS enhanced monitoring
+  - CKV_AWS_353   # RDS performance insights (variable, off in dev)
+  - CKV2_AWS_50   # ElastiCache multi-AZ
+  - CKV_AWS_310   # CloudFront origin failover (single origin)
+  - CKV2_AWS_28   # ALB WAF (WAF sits on CloudFront; ALB only accepts CloudFront)
+  # --- Not applicable to this design
+  - CKV_AWS_117   # Lambda in VPC (no NAT by design; Lambdas only use public AWS APIs)
+  - CKV_AWS_116   # Lambda DLQ on worker (SQS redrive policy is the DLQ)
+  - CKV_AWS_272   # Lambda code signing
+  - CKV2_AWS_62   # S3 event notifications on every bucket
+  - CKV2_AWS_61   # lifecycle on every bucket (both app buckets have one; false positive with for_each)
+  - CKV_AWS_21    # versioning on uploads (raw PDFs expire after 7 days)
+  - CKV_AWS_161   # RDS IAM auth (Secrets Manager credentials used)
+  - CKV_AWS_374   # CloudFront geo restriction
+  - CKV_AWS_305   # CloudFront default root object (app serves /)
+  - CKV_AWS_394   # pin AZ ids
+  - CKV_AWS_150   # ALB deletion protection (variable, on for prod)
+  - CKV_AWS_274   # AdministratorAccess on the apply role (sandbox account; see bootstrap/main.tf)
+  - CKV_AWS_31    # ElastiCache in-transit (enabled; false positive)
+  - CKV2_AWS_47   # WAF Log4j rule (present in the optional web ACL; checkov cannot follow the count)

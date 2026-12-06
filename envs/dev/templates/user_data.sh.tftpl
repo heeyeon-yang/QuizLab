@@ -1,0 +1,15 @@
+#!/bin/bash
+# Placeholder app: nginx with a /healthz endpoint for ALB health checks.
+set -euo pipefail
+dnf install -y nginx
+cat > /etc/nginx/default.d/healthz.conf <<'CONF'
+location = /healthz {
+    access_log off;
+    default_type text/plain;
+    return 200 "ok\n";
+}
+CONF
+TOKEN=$(curl -sX PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 60")
+IID=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/instance-id)
+echo "QuizLab app server $IID" > /usr/share/nginx/html/index.html
+systemctl enable --now nginx

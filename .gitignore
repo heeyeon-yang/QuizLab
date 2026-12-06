@@ -1,5 +1,24 @@
+# Terraform
 *.tfstate
-*.tfstate.backup
+*.tfstate.*
 *.tfvars
-.terraform.lock.hcl
+!*.tfvars.example
+backend.hcl
 .terraform/
+crash.log
+*.tfplan
+tfplan
+
+# Build output (Lambda zips, layers)
+.build/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# OS junk
+.DS_Store
+desktop.ini
+Thumbs.db
