@@ -121,13 +121,13 @@ Problems hit while building and operating it, and what changed because of them.
 |---|---|---|
 | Quiz requests disappeared with no trace | One Lambda parsed the PDF, called Bedrock and saved the result; a timeout lost the request | Split into a trigger Lambda (enqueue only, 512 MB/60 s -> 128 MB/10 s) and a worker behind SQS with a DLQ after 3 attempts |
 | `InvalidGroup.Duplicate` on apply | The RDS security group had already been created from the compute layer | Imported it into state instead of renaming; `ignore_changes` on the immutable description |
-| Instances in the wrong tier | Public/private subnet IDs were swapped in a variable | Fixed the mapping; v2 removes hand-copied IDs entirely (VPC is in code) |
+| Subnet mapping error | Public and private subnet IDs were mapped the wrong way round | Fixed the mapping; v2 removes hand-copied IDs entirely (VPC is in code) |
 | EC2 role had `AmazonS3FullAccess` | Leftover from early testing | Removed; S3 and Bedrock access moved to the worker Lambda's scoped role |
 | Bedrock calls started failing | Claude 3 Haiku was deprecated | Moved to Claude Haiku 4.5 via the `au.` inference profile (keeps inference in Australia) |
 | PDFs with spaces or Korean in the name never produced a quiz (v2 review) | S3 event keys are URL-encoded and were used raw | `unquote_plus` on the key, covered by a unit test |
 | Only one of several uploads processed (v2 review) | Trigger read `Records[0]` only | Loop over every record |
-| Occasional unparseable quiz JSON (v2 review) | Free-text "return JSON only" prompt | Forced tool-schema output + validation, one retry, then a failed result |
-| Dashboard/alarms silently pointed at nothing after a rebuild (v2 review) | ALB/target group ARN suffixes hard-coded | Dimensions now come from module outputs |
+| Model output was never checked (v2 review) | The prompt asked for "JSON only" and the raw text was saved as-is | Forced tool-schema output + validation, one retry, then a failed result |
+| Alarms and dashboard would point at nothing after a rebuild (v2 review) | ALB/target group ARN suffixes were hard-coded | Dimensions now come from module outputs |
 
 ## Known gaps
 
