@@ -1,0 +1,14 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+  - package-ecosystem: terraform
+    directories: ["/envs/dev", "/bootstrap"]
+    schedule:
+      interval: monthly
+  - package-ecosystem: pip
+    directories: ["/", "/app/worker"]
+    schedule:
+      interval: monthly
