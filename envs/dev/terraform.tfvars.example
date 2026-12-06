@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars (git-ignored).
+alert_emails       = ["you@example.com"]
+monthly_budget_usd = 30
+
+# Cost toggles - all off by default
+enable_cache        = false
+enable_waf          = false
+interface_endpoints = []
