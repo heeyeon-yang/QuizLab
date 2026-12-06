@@ -175,9 +175,16 @@ data "aws_iam_policy_document" "worker" {
     resources = ["${var.uploads_bucket_arn}/${var.upload_prefix}*"]
   }
   statement {
-    sid       = "WriteQuizzes"
-    actions   = ["s3:PutObject"]
-    resources = ["${var.quizzes_bucket_arn}/*"]
+    sid       = "ReadWriteQuizzes"
+    actions   = ["s3:PutObject", "s3:GetObject"]
+    resources = ["${var.quizzes_bucket_arn}/quizzes/*"]
+  }
+  statement {
+    # Lets HeadObject on a missing result return 404 instead of 403, which
+    # the worker uses for its idempotency check.
+    sid       = "ListQuizzes"
+    actions   = ["s3:ListBucket"]
+    resources = [var.quizzes_bucket_arn]
   }
   statement {
     sid     = "InvokeModelViaInferenceProfile"
@@ -196,16 +203,6 @@ data "aws_iam_policy_document" "worker" {
     sid       = "WriteOwnLogs"
     actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
     resources = ["${aws_cloudwatch_log_group.worker.arn}:*"]
-  }
-  statement {
-    sid       = "PublishCustomMetrics"
-    actions   = ["cloudwatch:PutMetricData"]
-    resources = ["*"] # PutMetricData does not support resource-level permissions
-    condition {
-      test     = "StringEquals"
-      variable = "cloudwatch:namespace"
-      values   = [var.metrics_namespace]
-    }
   }
 }
 

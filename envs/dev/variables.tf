@@ -81,5 +81,5 @@ variable "alert_emails" {
 
 variable "monthly_budget_usd" {
   type    = number
-  default = 30
+  default = 70
 }
