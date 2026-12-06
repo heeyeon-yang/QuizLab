@@ -14,7 +14,7 @@ variable "alert_emails" {
 variable "monthly_budget_usd" {
   description = "0 disables the budget"
   type        = number
-  default     = 30
+  default     = 70
 }
 
 variable "alb_arn_suffix" {
